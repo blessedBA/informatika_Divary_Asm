@@ -1,0 +1,962 @@
+     1                                  %include "st_io.inc"
+     2                              <1> ;; File stud_io.inc for Linux O.S.
+     3                              <1> ;; Copyright (c) Andrey Vikt. Stolyarov, 2009.
+     4                              <1> ;; I, the author, hereby grant everyone the right to use this
+     5                              <1> ;; file for any purpose, in any manner, in it's original or
+     6                              <1> ;; modified form, provided that any modified versions are
+     7                              <1> ;; clearly marked as such.
+     8                              <1> ;; file changed, macros added (by Divari I.N.,
+     9                              <1> ;; Department of computer science, MIPT, 2019-2020) 
+    10                              <1> 
+    11                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    12                              <1> ;; system dependend part
+    13                              <1> 
+    14                              <1> ; generic 3-param syscall
+    15                              <1> %macro _syscall_3 4
+    16                              <1> 	push edx
+    17                              <1> 	push ecx
+    18                              <1> 	push ebx ; it is senseless to save eax as it holds the return
+    19                              <1> 	push %1
+    20                              <1> 	push %2
+    21                              <1> 	push %3
+    22                              <1> 	push %4
+    23                              <1> 	pop edx
+    24                              <1> 	pop ecx
+    25                              <1> 	pop ebx
+    26                              <1> 	pop eax 
+    27                              <1> 	int 0x80
+    28                              <1> 	pop ebx
+    29                              <1> 	pop ecx
+    30                              <1> 	pop edx
+    31                              <1> %endmacro
+    32                              <1> 
+    33                              <1> ; syscall_exit is the only syscall we use that has 1 parameter
+    34                              <1> %macro _syscall_exit 1
+    35                              <1> 	mov ebx, %1	; exit code
+    36                              <1> 	mov eax, 1	; 1 = sys_exit
+    37                              <1> 	int 0x80
+    38                              <1> %endmacro
+    39                              <1> 
+    40                              <1> ;; system dependent part ends here
+    41                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    42                              <1> 
+    43                              <1> ; %1: descriptor   %2: buffer addr   %3: buffer length 
+    44                              <1> ; output: eax: read bytes
+    45                              <1> %macro _syscall_read 3
+    46                              <1> 	_syscall_3 3,%1,%2,%3
+    47                              <1> %endmacro
+    48                              <1> 
+    49                              <1> ; %1: descriptor   %2: buffer addr   %3: buffer length 
+    50                              <1> ; output: eax: written bytes
+    51                              <1> %macro _syscall_write 3
+    52                              <1> 	_syscall_3 4,%1,%2,%3
+    53                              <1> %endmacro
+    54                              <1> 
+    55                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    56                              <1> %macro 	PRINT 1
+    57                              <1> 	pusha
+    58                              <1> 	pushf
+    59                              <1> 	jmp %%astr
+    60                              <1> %%str	db	%1     ;, 0
+    61                              <1> %%strln	equ	$-%%str
+    62                              <1> %%astr:	_syscall_write 1, %%str, %%strln
+    63                              <1> 	popf
+    64                              <1> 	popa
+    65                              <1> %endmacro
+    66                              <1> 
+    67                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+    68                              <1> %macro	PUTCHAR 1
+    69                              <1> 	pusha
+    70                              <1> 	pushf
+    71                              <1> %ifstr %1
+    72                              <1> 	mov	al, %1
+    73                              <1> %elifnum %1
+    74                              <1> 	mov	al, %1
+    75                              <1> %elifidni %1,al
+    76                              <1> 	nop
+    77                              <1> %elifidni %1,ah
+    78                              <1> 	mov	al, ah
+    79                              <1> %elifidni %1,bl
+    80                              <1> 	mov	al, bl
+    81                              <1> %elifidni %1,bh
+    82                              <1> 	mov	al, bh
+    83                              <1> %elifidni %1,cl
+    84                              <1> 	mov	al, cl
+    85                              <1> %elifidni %1,ch
+    86                              <1> 	mov	al, ch
+    87                              <1> %elifidni %1,dl
+    88                              <1> 	mov	al, dl
+    89                              <1> %elifidni %1,dh
+    90                              <1> 	mov	al, dh
+    91                              <1> %else
+    92                              <1> 	mov	al, %1  ; let's hope it is a memory location such as [var]
+    93                              <1> %endif
+    94                              <1> 	sub	esp, 2  ; reserve memory for buffer
+    95                              <1> 	mov	edi, esp
+    96                              <1> 	mov	[edi], al
+    97                              <1> 	_syscall_write 1, edi, 1
+    98                              <1> 	add	esp, 2
+    99                              <1> 	popf
+   100                              <1> 	popa
+   101                              <1> %endmacro
+   102                              <1> 
+   103                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   104                              <1> %macro	GETCHAR 0
+   105                              <1> 	pushf
+   106                              <1> 	push	edi
+   107                              <1> 	sub	esp, 2
+   108                              <1> 	mov	edi, esp
+   109                              <1> 	_syscall_read 0, edi, 1
+   110                              <1> 	cmp	eax, 1
+   111                              <1> 	jne	%%eof_reached
+   112                              <1> 	xor	eax,eax
+   113                              <1> 	mov	al, [edi]
+   114                              <1> 	jmp	%%gcquit
+   115                              <1> %%eof_reached:
+   116                              <1> 	xor	eax, eax
+   117                              <1> 	not	eax 		; eax := -1
+   118                              <1> %%gcquit:
+   119                              <1> 	add	esp, 2
+   120                              <1> 	pop	edi
+   121                              <1> 	popf
+   122                              <1> %endmacro
+   123                              <1> 
+   124                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   125                              <1> %macro FINISH 0-1 0
+   126                              <1> 	_syscall_exit %1
+   127                              <1> %endmacro
+   128                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   129                              <1> %macro UNSINT 1
+   130                              <1> pusha
+   131                              <1> pushf
+   132                              <1> push dword %1
+   133                              <1> pop eax
+   134                              <1> mov edi,eax
+   135                              <1> mov esi,10
+   136                              <1>   xor ebx,ebx
+   137                              <1> %%m1:
+   138                              <1>    xor edx,edx
+   139                              <1>    div esi
+   140                              <1>    inc ebx
+   141                              <1>    cmp eax,0
+   142                              <1>    jne %%m1
+   143                              <1>     
+   144                              <1>    mov eax,1
+   145                              <1>    mov ecx,ebx
+   146                              <1>    dec ecx
+   147                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   148                              <1>     cmp ecx,0
+   149                              <1>      je %%m4
+   150                              <1> %%m2:  mul esi
+   151                              <1>        loop %%m2
+   152                              <1> 
+   153                              <1>        mov ebx,eax
+   154                              <1> 
+   155                              <1> %%m3:       
+   156                              <1>       mov eax,edi 
+   157                              <1>       xor edx,edx 
+   158                              <1>       div ebx
+   159                              <1>       add al,'0'
+   160                              <1>       PUTCHAR al
+   161                              <1>       mov edi,edx
+   162                              <1>       xor edx,edx
+   163                              <1>       mov eax,ebx
+   164                              <1>       div esi
+   165                              <1>       cmp eax,1
+   166                              <1>       je %%m4
+   167                              <1>       mov ebx,eax
+   168                              <1>       jmp %%m3
+   169                              <1>  %%m4:      
+   170                              <1>       mov edx,edi
+   171                              <1>       add dl,'0'
+   172                              <1>       PUTCHAR dl
+   173                              <1>        
+   174                              <1>   
+   175                              <1> popf
+   176                              <1> popa
+   177                              <1> %endmacro
+   178                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   179                              <1> %macro SIGNINT 1
+   180                              <1> pusha
+   181                              <1> pushf
+   182                              <1> push dword %1
+   183                              <1> pop eax
+   184                              <1>     cmp eax,0
+   185                              <1>     jge %%m5
+   186                              <1>     PUTCHAR '-'
+   187                              <1>     neg eax
+   188                              <1> %%m5:
+   189                              <1>       UNSINT eax
+   190                              <1> popf
+   191                              <1> popa
+   192                              <1> %endmacro
+   193                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   194                              <1> %macro GETUN 1
+   195                              <1> pushad
+   196                              <1> pushfd
+   197                              <1> ;;;;;;;;;;;;;;;;;;;;;;
+   198                              <1> xor edi,edi
+   199                              <1> xor esi,esi
+   200                              <1> %%m1:
+   201                              <1> GETCHAR
+   202                              <1> cmp al,0xA
+   203                              <1> je %%m2
+   204                              <1> cmp al,'0'
+   205                              <1> jb %%m_err
+   206                              <1> cmp al,'9'
+   207                              <1> ja %%m_err
+   208                              <1> inc edi
+   209                              <1> xor ecx,ecx
+   210                              <1> mov cl,al
+   211                              <1> mov eax,esi
+   212                              <1> mov ebx,10
+   213                              <1> mul ebx
+   214                              <1> sub cl,48
+   215                              <1> add eax,ecx
+   216                              <1> jc %%m3
+   217                              <1> mov esi,eax
+   218                              <1> jmp %%m1
+   219                              <1> %%m2: 
+   220                              <1> cmp edi,0
+   221                              <1> je %%m1
+   222                              <1> jmp %%m4
+   223                              <1> %%m3: PRINT "too big number"
+   224                              <1> PUTCHAR 10
+   225                              <1> jmp %%m4
+   226                              <1> %%m_err: PRINT "ERROR!!!"
+   227                              <1> PUTCHAR 0xa
+   228                              <1> %%m4:
+   229                              <1> ;;;;;;;;;;;;;;;;;;
+   230                              <1> push esi
+   231                              <1> add esp,4
+   232                              <1> popfd
+   233                              <1> popad
+   234                              <1> sub esp,40
+   235                              <1> pop dword %1
+   236                              <1> add esp,36
+   237                              <1> %endmacro
+   238                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   239                              <1> %macro GETSIG 1
+   240                              <1> pushad
+   241                              <1> pushfd
+   242                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   243                              <1> xor edi,edi
+   244                              <1> xor esi,esi
+   245                              <1> mov ebx,10
+   246                              <1> %%m_st1: GETCHAR
+   247                              <1> cmp al,0xa
+   248                              <1> je %%m_st1
+   249                              <1> cmp al,'-'
+   250                              <1> jne %%s1
+   251                              <1> mov ebx,-10
+   252                              <1> push ebx
+   253                              <1> GETCHAR
+   254                              <1> cmp al,0xa
+   255                              <1> je %%m_err
+   256                              <1> jmp %%m_st21
+   257                              <1> %%s1: push ebx 
+   258                              <1> cmp al,'+'
+   259                              <1> jne %%m_st21
+   260                              <1> GETCHAR 
+   261                              <1> cmp al,0xa
+   262                              <1> je %%m_err
+   263                              <1> jmp %%m_st21
+   264                              <1> %%m_st2: GETCHAR
+   265                              <1> %%m_st21:  cmp al,0xa
+   266                              <1> je %%pr_end
+   267                              <1> cmp al,'0'
+   268                              <1> jb %%m_err
+   269                              <1> cmp al,'9'
+   270                              <1> ja %%m_err
+   271                              <1> inc edi
+   272                              <1> xor ecx,ecx
+   273                              <1> mov cl,al
+   274                              <1> mov eax,esi
+   275                              <1> imul ebx
+   276                              <1> sub cl,48
+   277                              <1> cmp dword[esp],-10
+   278                              <1> je %%j_s
+   279                              <1> add eax,ecx
+   280                              <1> jmp %%j_per
+   281                              <1> %%j_s: sub eax,ecx
+   282                              <1> %%j_per: jo %%m_b
+   283                              <1> mov esi,eax
+   284                              <1> cmp dword[esp],-10
+   285                              <1> jne %%m_st2
+   286                              <1> neg esi
+   287                              <1> jmp %%m_st2
+   288                              <1> %%pr_end:  cmp edi,0
+   289                              <1> je %%m_st2
+   290                              <1> jmp %%m_k
+   291                              <1> ;;;;;;;;;
+   292                              <1> %%m_err: pop ebx 
+   293                              <1> PRINT "ERROR"
+   294                              <1> PUTCHAR 0xa
+   295                              <1> jmp %%m_end
+   296                              <1> %%m_b: pop ebx 
+   297                              <1> cmp ebx,-10
+   298                              <1> je  %%m_l
+   299                              <1> PRINT "too big"
+   300                              <1> PUTCHAR 0xa
+   301                              <1> jmp %%m_end
+   302                              <1> %%m_l: PRINT "too less"
+   303                              <1> PUTCHAR 0xa
+   304                              <1> jmp %%m_end
+   305                              <1> %%m_k: pop ebx
+   306                              <1> cmp ebx,-10
+   307                              <1> jne %%m_p
+   308                              <1> neg esi 
+   309                              <1> %%m_p: 
+   310                              <1> 
+   311                              <1> ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+   312                              <1> 
+   313                              <1> push esi
+   314                              <1> add esp,4
+   315                              <1> popfd
+   316                              <1> popad
+   317                              <1> sub esp,40
+   318                              <1> pop dword %1
+   319                              <1> add esp,36
+   320                              <1> jmp %%mm_e
+   321                              <1> %%m_end:
+   322                              <1> popfd
+   323                              <1> popad
+   324                              <1> %%mm_e:
+   325                              <1> %endmacro
+   326                              <1> 
+   327                              <1> 
+   328                              <1> 
+   329                              <1> 
+     2                                  
+     3                                  global _start
+     4                                  
+     5                                  section .data
+     6 00000000 00000000                    x   dd 0
+     7 00000004 19000000                    y   dd 25
+     8 00000008 13000000                    t   dd 19
+     9 0000000C 00000000                    xp  dd 0
+    10 00000010 0A                          nl  db 10
+    11                                  
+    12                                  section .text
+    13                                  _start:
+    14 00000000 B8[08000000]                mov eax, t
+    15 00000005 A3[0C000000]                mov [xp], eax
+    16                                  
+    17 0000000A 8B1D[0C000000]              mov ebx, [xp]
+    18 00000010 8B03                        mov eax, [ebx]
+    19 00000012 A3[00000000]                mov [x], eax
+    20                                  
+    21 00000017 A1[04000000]                mov eax, [y]
+    22 0000001C 8903                        mov [ebx], eax
+    23                                  
+    24                                      SIGNINT [x]
+   180 0000001E 60                  <1> pusha
+   181 0000001F 9C                  <1> pushf
+   182 00000020 FF35[00000000]      <1> push dword %1
+   183 00000026 58                  <1> pop eax
+   184 00000027 83F800              <1>  cmp eax,0
+   185 0000002A 7D25                <1>  jge %%m5
+   186                              <1>  PUTCHAR '-'
+    69 0000002C 60                  <2>  pusha
+    70 0000002D 9C                  <2>  pushf
+    71                              <2> %ifstr %1
+    72 0000002E B02D                <2>  mov al, %1
+    73                              <2> %elifnum %1
+    74                              <2>  mov al, %1
+    75                              <2> %elifidni %1,al
+    76                              <2>  nop
+    77                              <2> %elifidni %1,ah
+    78                              <2>  mov al, ah
+    79                              <2> %elifidni %1,bl
+    80                              <2>  mov al, bl
+    81                              <2> %elifidni %1,bh
+    82                              <2>  mov al, bh
+    83                              <2> %elifidni %1,cl
+    84                              <2>  mov al, cl
+    85                              <2> %elifidni %1,ch
+    86                              <2>  mov al, ch
+    87                              <2> %elifidni %1,dl
+    88                              <2>  mov al, dl
+    89                              <2> %elifidni %1,dh
+    90                              <2>  mov al, dh
+    91                              <2> %else
+    92                              <2>  mov al, %1
+    93                              <2> %endif
+    94 00000030 83EC02              <2>  sub esp, 2
+    95 00000033 89E7                <2>  mov edi, esp
+    96 00000035 8807                <2>  mov [edi], al
+    97                              <2>  _syscall_write 1, edi, 1
+    52                              <3>  _syscall_3 4,%1,%2,%3
+    16 00000037 52                  <4>  push edx
+    17 00000038 51                  <4>  push ecx
+    18 00000039 53                  <4>  push ebx
+    19 0000003A 6A04                <4>  push %1
+    20 0000003C 6A01                <4>  push %2
+    21 0000003E 57                  <4>  push %3
+    22 0000003F 6A01                <4>  push %4
+    23 00000041 5A                  <4>  pop edx
+    24 00000042 59                  <4>  pop ecx
+    25 00000043 5B                  <4>  pop ebx
+    26 00000044 58                  <4>  pop eax
+    27 00000045 CD80                <4>  int 0x80
+    28 00000047 5B                  <4>  pop ebx
+    29 00000048 59                  <4>  pop ecx
+    30 00000049 5A                  <4>  pop edx
+    98 0000004A 83C402              <2>  add esp, 2
+    99 0000004D 9D                  <2>  popf
+   100 0000004E 61                  <2>  popa
+   187 0000004F F7D8                <1>  neg eax
+   188                              <1> %%m5:
+   189                              <1>  UNSINT eax
+   130 00000051 60                  <2> pusha
+   131 00000052 9C                  <2> pushf
+   132 00000053 50                  <2> push dword %1
+   133 00000054 58                  <2> pop eax
+   134 00000055 89C7                <2> mov edi,eax
+   135 00000057 BE0A000000          <2> mov esi,10
+   136 0000005C 31DB                <2>  xor ebx,ebx
+   137                              <2> %%m1:
+   138 0000005E 31D2                <2>  xor edx,edx
+   139 00000060 F7F6                <2>  div esi
+   140 00000062 43                  <2>  inc ebx
+   141 00000063 83F800              <2>  cmp eax,0
+   142 00000066 75F6                <2>  jne %%m1
+   143                              <2> 
+   144 00000068 B801000000          <2>  mov eax,1
+   145 0000006D 89D9                <2>  mov ecx,ebx
+   146 0000006F 49                  <2>  dec ecx
+   147                              <2> 
+   148 00000070 83F900              <2>  cmp ecx,0
+   149 00000073 7441                <2>  je %%m4
+   150 00000075 F7E6                <2> %%m2: mul esi
+   151 00000077 E2FC                <2>  loop %%m2
+   152                              <2> 
+   153 00000079 89C3                <2>  mov ebx,eax
+   154                              <2> 
+   155                              <2> %%m3:
+   156 0000007B 89F8                <2>  mov eax,edi
+   157 0000007D 31D2                <2>  xor edx,edx
+   158 0000007F F7F3                <2>  div ebx
+   159 00000081 0430                <2>  add al,'0'
+   160                              <2>  PUTCHAR al
+    69 00000083 60                  <3>  pusha
+    70 00000084 9C                  <3>  pushf
+    71                              <3> %ifstr %1
+    72                              <3>  mov al, %1
+    73                              <3> %elifnum %1
+    74                              <3>  mov al, %1
+    75                              <3> %elifidni %1,al
+    76 00000085 90                  <3>  nop
+    77                              <3> %elifidni %1,ah
+    78                              <3>  mov al, ah
+    79                              <3> %elifidni %1,bl
+    80                              <3>  mov al, bl
+    81                              <3> %elifidni %1,bh
+    82                              <3>  mov al, bh
+    83                              <3> %elifidni %1,cl
+    84                              <3>  mov al, cl
+    85                              <3> %elifidni %1,ch
+    86                              <3>  mov al, ch
+    87                              <3> %elifidni %1,dl
+    88                              <3>  mov al, dl
+    89                              <3> %elifidni %1,dh
+    90                              <3>  mov al, dh
+    91                              <3> %else
+    92                              <3>  mov al, %1
+    93                              <3> %endif
+    94 00000086 83EC02              <3>  sub esp, 2
+    95 00000089 89E7                <3>  mov edi, esp
+    96 0000008B 8807                <3>  mov [edi], al
+    97                              <3>  _syscall_write 1, edi, 1
+    52                              <4>  _syscall_3 4,%1,%2,%3
+    16 0000008D 52                  <5>  push edx
+    17 0000008E 51                  <5>  push ecx
+    18 0000008F 53                  <5>  push ebx
+    19 00000090 6A04                <5>  push %1
+    20 00000092 6A01                <5>  push %2
+    21 00000094 57                  <5>  push %3
+    22 00000095 6A01                <5>  push %4
+    23 00000097 5A                  <5>  pop edx
+    24 00000098 59                  <5>  pop ecx
+    25 00000099 5B                  <5>  pop ebx
+    26 0000009A 58                  <5>  pop eax
+    27 0000009B CD80                <5>  int 0x80
+    28 0000009D 5B                  <5>  pop ebx
+    29 0000009E 59                  <5>  pop ecx
+    30 0000009F 5A                  <5>  pop edx
+    98 000000A0 83C402              <3>  add esp, 2
+    99 000000A3 9D                  <3>  popf
+   100 000000A4 61                  <3>  popa
+   161 000000A5 89D7                <2>  mov edi,edx
+   162 000000A7 31D2                <2>  xor edx,edx
+   163 000000A9 89D8                <2>  mov eax,ebx
+   164 000000AB F7F6                <2>  div esi
+   165 000000AD 83F801              <2>  cmp eax,1
+   166 000000B0 7404                <2>  je %%m4
+   167 000000B2 89C3                <2>  mov ebx,eax
+   168 000000B4 EBC5                <2>  jmp %%m3
+   169                              <2>  %%m4:
+   170 000000B6 89FA                <2>  mov edx,edi
+   171 000000B8 80C230              <2>  add dl,'0'
+   172                              <2>  PUTCHAR dl
+    69 000000BB 60                  <3>  pusha
+    70 000000BC 9C                  <3>  pushf
+    71                              <3> %ifstr %1
+    72                              <3>  mov al, %1
+    73                              <3> %elifnum %1
+    74                              <3>  mov al, %1
+    75                              <3> %elifidni %1,al
+    76                              <3>  nop
+    77                              <3> %elifidni %1,ah
+    78                              <3>  mov al, ah
+    79                              <3> %elifidni %1,bl
+    80                              <3>  mov al, bl
+    81                              <3> %elifidni %1,bh
+    82                              <3>  mov al, bh
+    83                              <3> %elifidni %1,cl
+    84                              <3>  mov al, cl
+    85                              <3> %elifidni %1,ch
+    86                              <3>  mov al, ch
+    87                              <3> %elifidni %1,dl
+    88 000000BD 88D0                <3>  mov al, dl
+    89                              <3> %elifidni %1,dh
+    90                              <3>  mov al, dh
+    91                              <3> %else
+    92                              <3>  mov al, %1
+    93                              <3> %endif
+    94 000000BF 83EC02              <3>  sub esp, 2
+    95 000000C2 89E7                <3>  mov edi, esp
+    96 000000C4 8807                <3>  mov [edi], al
+    97                              <3>  _syscall_write 1, edi, 1
+    52                              <4>  _syscall_3 4,%1,%2,%3
+    16 000000C6 52                  <5>  push edx
+    17 000000C7 51                  <5>  push ecx
+    18 000000C8 53                  <5>  push ebx
+    19 000000C9 6A04                <5>  push %1
+    20 000000CB 6A01                <5>  push %2
+    21 000000CD 57                  <5>  push %3
+    22 000000CE 6A01                <5>  push %4
+    23 000000D0 5A                  <5>  pop edx
+    24 000000D1 59                  <5>  pop ecx
+    25 000000D2 5B                  <5>  pop ebx
+    26 000000D3 58                  <5>  pop eax
+    27 000000D4 CD80                <5>  int 0x80
+    28 000000D6 5B                  <5>  pop ebx
+    29 000000D7 59                  <5>  pop ecx
+    30 000000D8 5A                  <5>  pop edx
+    98 000000D9 83C402              <3>  add esp, 2
+    99 000000DC 9D                  <3>  popf
+   100 000000DD 61                  <3>  popa
+   173                              <2> 
+   174                              <2> 
+   175 000000DE 9D                  <2> popf
+   176 000000DF 61                  <2> popa
+   190 000000E0 9D                  <1> popf
+   191 000000E1 61                  <1> popa
+    25                                      PUTCHAR ' '
+    69 000000E2 60                  <1>  pusha
+    70 000000E3 9C                  <1>  pushf
+    71                              <1> %ifstr %1
+    72 000000E4 B020                <1>  mov al, %1
+    73                              <1> %elifnum %1
+    74                              <1>  mov al, %1
+    75                              <1> %elifidni %1,al
+    76                              <1>  nop
+    77                              <1> %elifidni %1,ah
+    78                              <1>  mov al, ah
+    79                              <1> %elifidni %1,bl
+    80                              <1>  mov al, bl
+    81                              <1> %elifidni %1,bh
+    82                              <1>  mov al, bh
+    83                              <1> %elifidni %1,cl
+    84                              <1>  mov al, cl
+    85                              <1> %elifidni %1,ch
+    86                              <1>  mov al, ch
+    87                              <1> %elifidni %1,dl
+    88                              <1>  mov al, dl
+    89                              <1> %elifidni %1,dh
+    90                              <1>  mov al, dh
+    91                              <1> %else
+    92                              <1>  mov al, %1
+    93                              <1> %endif
+    94 000000E6 83EC02              <1>  sub esp, 2
+    95 000000E9 89E7                <1>  mov edi, esp
+    96 000000EB 8807                <1>  mov [edi], al
+    97                              <1>  _syscall_write 1, edi, 1
+    52                              <2>  _syscall_3 4,%1,%2,%3
+    16 000000ED 52                  <3>  push edx
+    17 000000EE 51                  <3>  push ecx
+    18 000000EF 53                  <3>  push ebx
+    19 000000F0 6A04                <3>  push %1
+    20 000000F2 6A01                <3>  push %2
+    21 000000F4 57                  <3>  push %3
+    22 000000F5 6A01                <3>  push %4
+    23 000000F7 5A                  <3>  pop edx
+    24 000000F8 59                  <3>  pop ecx
+    25 000000F9 5B                  <3>  pop ebx
+    26 000000FA 58                  <3>  pop eax
+    27 000000FB CD80                <3>  int 0x80
+    28 000000FD 5B                  <3>  pop ebx
+    29 000000FE 59                  <3>  pop ecx
+    30 000000FF 5A                  <3>  pop edx
+    98 00000100 83C402              <1>  add esp, 2
+    99 00000103 9D                  <1>  popf
+   100 00000104 61                  <1>  popa
+    26                                      PUTCHAR ' '
+    69 00000105 60                  <1>  pusha
+    70 00000106 9C                  <1>  pushf
+    71                              <1> %ifstr %1
+    72 00000107 B020                <1>  mov al, %1
+    73                              <1> %elifnum %1
+    74                              <1>  mov al, %1
+    75                              <1> %elifidni %1,al
+    76                              <1>  nop
+    77                              <1> %elifidni %1,ah
+    78                              <1>  mov al, ah
+    79                              <1> %elifidni %1,bl
+    80                              <1>  mov al, bl
+    81                              <1> %elifidni %1,bh
+    82                              <1>  mov al, bh
+    83                              <1> %elifidni %1,cl
+    84                              <1>  mov al, cl
+    85                              <1> %elifidni %1,ch
+    86                              <1>  mov al, ch
+    87                              <1> %elifidni %1,dl
+    88                              <1>  mov al, dl
+    89                              <1> %elifidni %1,dh
+    90                              <1>  mov al, dh
+    91                              <1> %else
+    92                              <1>  mov al, %1
+    93                              <1> %endif
+    94 00000109 83EC02              <1>  sub esp, 2
+    95 0000010C 89E7                <1>  mov edi, esp
+    96 0000010E 8807                <1>  mov [edi], al
+    97                              <1>  _syscall_write 1, edi, 1
+    52                              <2>  _syscall_3 4,%1,%2,%3
+    16 00000110 52                  <3>  push edx
+    17 00000111 51                  <3>  push ecx
+    18 00000112 53                  <3>  push ebx
+    19 00000113 6A04                <3>  push %1
+    20 00000115 6A01                <3>  push %2
+    21 00000117 57                  <3>  push %3
+    22 00000118 6A01                <3>  push %4
+    23 0000011A 5A                  <3>  pop edx
+    24 0000011B 59                  <3>  pop ecx
+    25 0000011C 5B                  <3>  pop ebx
+    26 0000011D 58                  <3>  pop eax
+    27 0000011E CD80                <3>  int 0x80
+    28 00000120 5B                  <3>  pop ebx
+    29 00000121 59                  <3>  pop ecx
+    30 00000122 5A                  <3>  pop edx
+    98 00000123 83C402              <1>  add esp, 2
+    99 00000126 9D                  <1>  popf
+   100 00000127 61                  <1>  popa
+    27                                      PUTCHAR ' '
+    69 00000128 60                  <1>  pusha
+    70 00000129 9C                  <1>  pushf
+    71                              <1> %ifstr %1
+    72 0000012A B020                <1>  mov al, %1
+    73                              <1> %elifnum %1
+    74                              <1>  mov al, %1
+    75                              <1> %elifidni %1,al
+    76                              <1>  nop
+    77                              <1> %elifidni %1,ah
+    78                              <1>  mov al, ah
+    79                              <1> %elifidni %1,bl
+    80                              <1>  mov al, bl
+    81                              <1> %elifidni %1,bh
+    82                              <1>  mov al, bh
+    83                              <1> %elifidni %1,cl
+    84                              <1>  mov al, cl
+    85                              <1> %elifidni %1,ch
+    86                              <1>  mov al, ch
+    87                              <1> %elifidni %1,dl
+    88                              <1>  mov al, dl
+    89                              <1> %elifidni %1,dh
+    90                              <1>  mov al, dh
+    91                              <1> %else
+    92                              <1>  mov al, %1
+    93                              <1> %endif
+    94 0000012C 83EC02              <1>  sub esp, 2
+    95 0000012F 89E7                <1>  mov edi, esp
+    96 00000131 8807                <1>  mov [edi], al
+    97                              <1>  _syscall_write 1, edi, 1
+    52                              <2>  _syscall_3 4,%1,%2,%3
+    16 00000133 52                  <3>  push edx
+    17 00000134 51                  <3>  push ecx
+    18 00000135 53                  <3>  push ebx
+    19 00000136 6A04                <3>  push %1
+    20 00000138 6A01                <3>  push %2
+    21 0000013A 57                  <3>  push %3
+    22 0000013B 6A01                <3>  push %4
+    23 0000013D 5A                  <3>  pop edx
+    24 0000013E 59                  <3>  pop ecx
+    25 0000013F 5B                  <3>  pop ebx
+    26 00000140 58                  <3>  pop eax
+    27 00000141 CD80                <3>  int 0x80
+    28 00000143 5B                  <3>  pop ebx
+    29 00000144 59                  <3>  pop ecx
+    30 00000145 5A                  <3>  pop edx
+    98 00000146 83C402              <1>  add esp, 2
+    99 00000149 9D                  <1>  popf
+   100 0000014A 61                  <1>  popa
+    28 0000014B 8B03                        mov eax, [ebx]
+    29                                      SIGNINT eax
+   180 0000014D 60                  <1> pusha
+   181 0000014E 9C                  <1> pushf
+   182 0000014F 50                  <1> push dword %1
+   183 00000150 58                  <1> pop eax
+   184 00000151 83F800              <1>  cmp eax,0
+   185 00000154 7D25                <1>  jge %%m5
+   186                              <1>  PUTCHAR '-'
+    69 00000156 60                  <2>  pusha
+    70 00000157 9C                  <2>  pushf
+    71                              <2> %ifstr %1
+    72 00000158 B02D                <2>  mov al, %1
+    73                              <2> %elifnum %1
+    74                              <2>  mov al, %1
+    75                              <2> %elifidni %1,al
+    76                              <2>  nop
+    77                              <2> %elifidni %1,ah
+    78                              <2>  mov al, ah
+    79                              <2> %elifidni %1,bl
+    80                              <2>  mov al, bl
+    81                              <2> %elifidni %1,bh
+    82                              <2>  mov al, bh
+    83                              <2> %elifidni %1,cl
+    84                              <2>  mov al, cl
+    85                              <2> %elifidni %1,ch
+    86                              <2>  mov al, ch
+    87                              <2> %elifidni %1,dl
+    88                              <2>  mov al, dl
+    89                              <2> %elifidni %1,dh
+    90                              <2>  mov al, dh
+    91                              <2> %else
+    92                              <2>  mov al, %1
+    93                              <2> %endif
+    94 0000015A 83EC02              <2>  sub esp, 2
+    95 0000015D 89E7                <2>  mov edi, esp
+    96 0000015F 8807                <2>  mov [edi], al
+    97                              <2>  _syscall_write 1, edi, 1
+    52                              <3>  _syscall_3 4,%1,%2,%3
+    16 00000161 52                  <4>  push edx
+    17 00000162 51                  <4>  push ecx
+    18 00000163 53                  <4>  push ebx
+    19 00000164 6A04                <4>  push %1
+    20 00000166 6A01                <4>  push %2
+    21 00000168 57                  <4>  push %3
+    22 00000169 6A01                <4>  push %4
+    23 0000016B 5A                  <4>  pop edx
+    24 0000016C 59                  <4>  pop ecx
+    25 0000016D 5B                  <4>  pop ebx
+    26 0000016E 58                  <4>  pop eax
+    27 0000016F CD80                <4>  int 0x80
+    28 00000171 5B                  <4>  pop ebx
+    29 00000172 59                  <4>  pop ecx
+    30 00000173 5A                  <4>  pop edx
+    98 00000174 83C402              <2>  add esp, 2
+    99 00000177 9D                  <2>  popf
+   100 00000178 61                  <2>  popa
+   187 00000179 F7D8                <1>  neg eax
+   188                              <1> %%m5:
+   189                              <1>  UNSINT eax
+   130 0000017B 60                  <2> pusha
+   131 0000017C 9C                  <2> pushf
+   132 0000017D 50                  <2> push dword %1
+   133 0000017E 58                  <2> pop eax
+   134 0000017F 89C7                <2> mov edi,eax
+   135 00000181 BE0A000000          <2> mov esi,10
+   136 00000186 31DB                <2>  xor ebx,ebx
+   137                              <2> %%m1:
+   138 00000188 31D2                <2>  xor edx,edx
+   139 0000018A F7F6                <2>  div esi
+   140 0000018C 43                  <2>  inc ebx
+   141 0000018D 83F800              <2>  cmp eax,0
+   142 00000190 75F6                <2>  jne %%m1
+   143                              <2> 
+   144 00000192 B801000000          <2>  mov eax,1
+   145 00000197 89D9                <2>  mov ecx,ebx
+   146 00000199 49                  <2>  dec ecx
+   147                              <2> 
+   148 0000019A 83F900              <2>  cmp ecx,0
+   149 0000019D 7441                <2>  je %%m4
+   150 0000019F F7E6                <2> %%m2: mul esi
+   151 000001A1 E2FC                <2>  loop %%m2
+   152                              <2> 
+   153 000001A3 89C3                <2>  mov ebx,eax
+   154                              <2> 
+   155                              <2> %%m3:
+   156 000001A5 89F8                <2>  mov eax,edi
+   157 000001A7 31D2                <2>  xor edx,edx
+   158 000001A9 F7F3                <2>  div ebx
+   159 000001AB 0430                <2>  add al,'0'
+   160                              <2>  PUTCHAR al
+    69 000001AD 60                  <3>  pusha
+    70 000001AE 9C                  <3>  pushf
+    71                              <3> %ifstr %1
+    72                              <3>  mov al, %1
+    73                              <3> %elifnum %1
+    74                              <3>  mov al, %1
+    75                              <3> %elifidni %1,al
+    76 000001AF 90                  <3>  nop
+    77                              <3> %elifidni %1,ah
+    78                              <3>  mov al, ah
+    79                              <3> %elifidni %1,bl
+    80                              <3>  mov al, bl
+    81                              <3> %elifidni %1,bh
+    82                              <3>  mov al, bh
+    83                              <3> %elifidni %1,cl
+    84                              <3>  mov al, cl
+    85                              <3> %elifidni %1,ch
+    86                              <3>  mov al, ch
+    87                              <3> %elifidni %1,dl
+    88                              <3>  mov al, dl
+    89                              <3> %elifidni %1,dh
+    90                              <3>  mov al, dh
+    91                              <3> %else
+    92                              <3>  mov al, %1
+    93                              <3> %endif
+    94 000001B0 83EC02              <3>  sub esp, 2
+    95 000001B3 89E7                <3>  mov edi, esp
+    96 000001B5 8807                <3>  mov [edi], al
+    97                              <3>  _syscall_write 1, edi, 1
+    52                              <4>  _syscall_3 4,%1,%2,%3
+    16 000001B7 52                  <5>  push edx
+    17 000001B8 51                  <5>  push ecx
+    18 000001B9 53                  <5>  push ebx
+    19 000001BA 6A04                <5>  push %1
+    20 000001BC 6A01                <5>  push %2
+    21 000001BE 57                  <5>  push %3
+    22 000001BF 6A01                <5>  push %4
+    23 000001C1 5A                  <5>  pop edx
+    24 000001C2 59                  <5>  pop ecx
+    25 000001C3 5B                  <5>  pop ebx
+    26 000001C4 58                  <5>  pop eax
+    27 000001C5 CD80                <5>  int 0x80
+    28 000001C7 5B                  <5>  pop ebx
+    29 000001C8 59                  <5>  pop ecx
+    30 000001C9 5A                  <5>  pop edx
+    98 000001CA 83C402              <3>  add esp, 2
+    99 000001CD 9D                  <3>  popf
+   100 000001CE 61                  <3>  popa
+   161 000001CF 89D7                <2>  mov edi,edx
+   162 000001D1 31D2                <2>  xor edx,edx
+   163 000001D3 89D8                <2>  mov eax,ebx
+   164 000001D5 F7F6                <2>  div esi
+   165 000001D7 83F801              <2>  cmp eax,1
+   166 000001DA 7404                <2>  je %%m4
+   167 000001DC 89C3                <2>  mov ebx,eax
+   168 000001DE EBC5                <2>  jmp %%m3
+   169                              <2>  %%m4:
+   170 000001E0 89FA                <2>  mov edx,edi
+   171 000001E2 80C230              <2>  add dl,'0'
+   172                              <2>  PUTCHAR dl
+    69 000001E5 60                  <3>  pusha
+    70 000001E6 9C                  <3>  pushf
+    71                              <3> %ifstr %1
+    72                              <3>  mov al, %1
+    73                              <3> %elifnum %1
+    74                              <3>  mov al, %1
+    75                              <3> %elifidni %1,al
+    76                              <3>  nop
+    77                              <3> %elifidni %1,ah
+    78                              <3>  mov al, ah
+    79                              <3> %elifidni %1,bl
+    80                              <3>  mov al, bl
+    81                              <3> %elifidni %1,bh
+    82                              <3>  mov al, bh
+    83                              <3> %elifidni %1,cl
+    84                              <3>  mov al, cl
+    85                              <3> %elifidni %1,ch
+    86                              <3>  mov al, ch
+    87                              <3> %elifidni %1,dl
+    88 000001E7 88D0                <3>  mov al, dl
+    89                              <3> %elifidni %1,dh
+    90                              <3>  mov al, dh
+    91                              <3> %else
+    92                              <3>  mov al, %1
+    93                              <3> %endif
+    94 000001E9 83EC02              <3>  sub esp, 2
+    95 000001EC 89E7                <3>  mov edi, esp
+    96 000001EE 8807                <3>  mov [edi], al
+    97                              <3>  _syscall_write 1, edi, 1
+    52                              <4>  _syscall_3 4,%1,%2,%3
+    16 000001F0 52                  <5>  push edx
+    17 000001F1 51                  <5>  push ecx
+    18 000001F2 53                  <5>  push ebx
+    19 000001F3 6A04                <5>  push %1
+    20 000001F5 6A01                <5>  push %2
+    21 000001F7 57                  <5>  push %3
+    22 000001F8 6A01                <5>  push %4
+    23 000001FA 5A                  <5>  pop edx
+    24 000001FB 59                  <5>  pop ecx
+    25 000001FC 5B                  <5>  pop ebx
+    26 000001FD 58                  <5>  pop eax
+    27 000001FE CD80                <5>  int 0x80
+    28 00000200 5B                  <5>  pop ebx
+    29 00000201 59                  <5>  pop ecx
+    30 00000202 5A                  <5>  pop edx
+    98 00000203 83C402              <3>  add esp, 2
+    99 00000206 9D                  <3>  popf
+   100 00000207 61                  <3>  popa
+   173                              <2> 
+   174                              <2> 
+   175 00000208 9D                  <2> popf
+   176 00000209 61                  <2> popa
+   190 0000020A 9D                  <1> popf
+   191 0000020B 61                  <1> popa
+    30                                      PUTCHAR [nl]
+    69 0000020C 60                  <1>  pusha
+    70 0000020D 9C                  <1>  pushf
+    71                              <1> %ifstr %1
+    72                              <1>  mov al, %1
+    73                              <1> %elifnum %1
+    74                              <1>  mov al, %1
+    75                              <1> %elifidni %1,al
+    76                              <1>  nop
+    77                              <1> %elifidni %1,ah
+    78                              <1>  mov al, ah
+    79                              <1> %elifidni %1,bl
+    80                              <1>  mov al, bl
+    81                              <1> %elifidni %1,bh
+    82                              <1>  mov al, bh
+    83                              <1> %elifidni %1,cl
+    84                              <1>  mov al, cl
+    85                              <1> %elifidni %1,ch
+    86                              <1>  mov al, ch
+    87                              <1> %elifidni %1,dl
+    88                              <1>  mov al, dl
+    89                              <1> %elifidni %1,dh
+    90                              <1>  mov al, dh
+    91                              <1> %else
+    92 0000020E A0[10000000]        <1>  mov al, %1
+    93                              <1> %endif
+    94 00000213 83EC02              <1>  sub esp, 2
+    95 00000216 89E7                <1>  mov edi, esp
+    96 00000218 8807                <1>  mov [edi], al
+    97                              <1>  _syscall_write 1, edi, 1
+    52                              <2>  _syscall_3 4,%1,%2,%3
+    16 0000021A 52                  <3>  push edx
+    17 0000021B 51                  <3>  push ecx
+    18 0000021C 53                  <3>  push ebx
+    19 0000021D 6A04                <3>  push %1
+    20 0000021F 6A01                <3>  push %2
+    21 00000221 57                  <3>  push %3
+    22 00000222 6A01                <3>  push %4
+    23 00000224 5A                  <3>  pop edx
+    24 00000225 59                  <3>  pop ecx
+    25 00000226 5B                  <3>  pop ebx
+    26 00000227 58                  <3>  pop eax
+    27 00000228 CD80                <3>  int 0x80
+    28 0000022A 5B                  <3>  pop ebx
+    29 0000022B 59                  <3>  pop ecx
+    30 0000022C 5A                  <3>  pop edx
+    98 0000022D 83C402              <1>  add esp, 2
+    99 00000230 9D                  <1>  popf
+   100 00000231 61                  <1>  popa
+    31                                  
+    32                                      FINISH
+   126                              <1>  _syscall_exit %1
+    35 00000232 BB00000000          <2>  mov ebx, %1
+    36 00000237 B801000000          <2>  mov eax, 1
+    37 0000023C CD80                <2>  int 0x80

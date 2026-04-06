@@ -1,0 +1,33 @@
+1. PRINT  - Вывод символьной константы
+              PRINT "HELLO"
+ 
+2. PUTCHAR - Вывод символа
+                PUTCHAR ‘*’
+                PUTCHAR al  
+                PUTCHAR [c]
+ 
+3. GETCHAR - Ввод символа в al
+            GETCHAR
+ 
+4. FINISH - СТОП
+           FINISH
+ 
+5. UNSINT - Вывод целого без знака (размер – двойное
+                          слово)
+            UNSINT [a]
+            UNSINT eax
+ 
+6. SIGNINT - Вывод целого со знаком(размер двойное
+                          слово)
+                SIGNINT [a]
+            SIGNINT eax
+ 
+7. GETUN - Ввод целого без знака(размер двойное
+                           слово)
+            GETUN [a]
+            GETUN eax
+ 
+8. GETSIG - Ввод целого со знаком(размер двойное
+                          слово)
+               GETSIG [a]
+           GETSIG eax
